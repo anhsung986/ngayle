@@ -346,39 +346,137 @@
     <div class="scene-container" id="scenes-root"></div>
   </main>
 
+  <script>
+    (function () {
+      const GATE_TARGET_MS = Date.parse("2026-12-31T23:55:00+07:00");
+      const NEW_YEAR_2027_MS = Date.parse("2027-01-01T00:00:00+07:00");
+      window.__TET_2027_CONFIG__ = { GATE_TARGET_MS, NEW_YEAR_2027_MS };
+      window.__TET_PREVIEW_UNLOCKED__ = false;
+
+      function pad(n) {
+        return String(Math.max(0, Math.floor(n))).padStart(2, "0");
+      }
+
+      function formatVnClock(nowMs) {
+        try {
+          return new Intl.DateTimeFormat("vi-VN", {
+            timeZone: "Asia/Ho_Chi_Minh",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric"
+          }).format(new Date(nowMs));
+        } catch (_) {
+          const vn = new Date(nowMs + 7 * 3600 * 1000);
+          return (
+            pad(vn.getUTCHours()) + ":" + pad(vn.getUTCMinutes()) + ":" + pad(vn.getUTCSeconds()) + " " +
+            pad(vn.getUTCDate()) + "/" + pad(vn.getUTCMonth() + 1) + "/" + vn.getUTCFullYear()
+          );
+        }
+      }
+
+      function unlockApp() {
+        const gate = document.getElementById("gate-screen");
+        const appShell = document.getElementById("app-shell");
+        if (gate) gate.style.display = "none";
+        if (appShell) appShell.style.display = "block";
+        if (typeof window.__TET_BUILD_SCENES__ === "function") {
+          window.__TET_BUILD_SCENES__();
+        }
+      }
+
+      window.__TET_UNLOCK_APP__ = unlockApp;
+
+      function updateGateClock() {
+        const now = Date.now();
+        const liveEl = document.getElementById("gate-live-clock");
+        if (liveEl) liveEl.textContent = formatVnClock(now) + " · GMT+7";
+
+        const target = Number.isFinite(GATE_TARGET_MS) ? GATE_TARGET_MS : now;
+        const diff = Math.max(0, target - now);
+
+        const dEl = document.getElementById("cd-days");
+        const hEl = document.getElementById("cd-hours");
+        const mEl = document.getElementById("cd-mins");
+        const sEl = document.getElementById("cd-secs");
+
+        if (dEl) dEl.textContent = pad(diff / 86400000);
+        if (hEl) hEl.textContent = pad((diff % 86400000) / 3600000);
+        if (mEl) mEl.textContent = pad((diff % 3600000) / 60000);
+        if (sEl) sEl.textContent = pad((diff % 60000) / 1000);
+
+        const enterBtn = document.getElementById("btn-enter-gate");
+        const canOpen = now >= target;
+        if (enterBtn) {
+          enterBtn.disabled = !canOpen;
+          enterBtn.textContent = canOpen ? "Vào website" : "Chờ đến 23:55";
+        }
+
+        if (now >= target) {
+          const gate = document.getElementById("gate-screen");
+          const appShell = document.getElementById("app-shell");
+          if (gate && gate.style.display !== "none" && (!appShell || appShell.style.display !== "block")) {
+            unlockApp();
+          }
+        }
+
+        const elapsedEl = document.getElementById("elapsed-2027");
+        if (elapsedEl) {
+          if (now >= NEW_YEAR_2027_MS) {
+            const sec = Math.floor((now - NEW_YEAR_2027_MS) / 1000);
+            elapsedEl.textContent = "+" + pad(sec / 3600) + ":" + pad((sec % 3600) / 60) + ":" + pad(sec % 60);
+          } else {
+            elapsedEl.textContent = "Chờ 00:00:00 01/01/2027";
+          }
+        }
+      }
+
+      const enterBtn = document.getElementById("btn-enter-gate");
+      if (enterBtn) {
+        enterBtn.addEventListener("click", function () {
+          if (Date.now() >= GATE_TARGET_MS) {
+            unlockApp();
+          }
+        });
+      }
+
+      // Subtle starfield (isolated)
+      const sky = document.getElementById("sky-canvas");
+      if (sky && sky.getContext) {
+        const sctx = sky.getContext("2d");
+        const stars = Array.from({ length: 80 }, () => ({
+          x: Math.random(),
+          y: Math.random(),
+          r: Math.random() * 1.5 + 0.4,
+          a: Math.random()
+        }));
+        const drawSky = () => {
+          sky.width = window.innerWidth;
+          sky.height = window.innerHeight;
+          sctx.clearRect(0, 0, sky.width, sky.height);
+          for (const st of stars) {
+            st.a += 0.015;
+            const alpha = 0.25 + 0.55 * Math.abs(Math.sin(st.a));
+            sctx.fillStyle = `rgba(245, 242, 235, ${alpha})`;
+            sctx.beginPath();
+            sctx.arc(st.x * sky.width, st.y * sky.height, st.r, 0, Math.PI * 2);
+            sctx.fill();
+          }
+          requestAnimationFrame(drawSky);
+        };
+        drawSky();
+      }
+
+      updateGateClock();
+      setInterval(updateGateClock, 1000);
+    })();
+  </script>
+
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics.js";
-    import {
-      getDatabase,
-      ref,
-      push,
-      onValue,
-      remove
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-
-    const firebaseConfig = {
-      apiKey: "AIzaSyAxZKZpToNJlnfeOVT6-F3nSGTc_BtDe-Y",
-      authDomain: "thingkkk.firebaseapp.com",
-      databaseURL: "https://thingkkk-default-rtdb.asia-southeast1.firebasedatabase.app",
-      projectId: "thingkkk",
-      storageBucket: "thingkkk.firebasestorage.app",
-      messagingSenderId: "574685857301",
-      appId: "1:574685857301:web:b9929473321f55c9f4701c",
-      measurementId: "G-DZZNTW4DV8"
-    };
-
-    const app = initializeApp(firebaseConfig);
-    try { getAnalytics(app); } catch (_) {}
-
-    const db = getDatabase(app);
-    const wishesRef = ref(db, "wishes/2027");
     const WISH_FALLBACK_KEY = "tet_2027_wishes_fallback_v1";
     const CHECKLIST_KEY = "tet_2027_checklist_v1";
-
-    const GATE_TARGET_MS = Date.parse("2026-12-31T23:55:00+07:00");
-    const NEW_YEAR_2027_MS = Date.parse("2027-01-01T00:00:00+07:00");
-
     const CHECKLIST_ITEMS = [
       "Ngủ đủ giấc và giữ nhịp sinh hoạt đều",
       "Đọc xong ít nhất 6 cuốn sách",
@@ -396,7 +494,6 @@
       "Học cách nói 'không' đúng lúc",
       "Ghi lại 3 điều biết ơn mỗi tháng"
     ];
-
     const SCENE_DATA = [
       { title: "Ngưỡng Cửa 2026", body: "Một năm khép lại với những bước chân lặng lẽ, đủ đầy và rất thật." },
       { title: "Ánh Sáng Cuối Năm", body: "Không cần ồn ào, chỉ cần một khoảng lặng để nhìn lại mình đã đi xa thế nào." },
@@ -419,75 +516,67 @@
 
     const scenesRoot = document.getElementById("scenes-root");
     let currentScene = 0;
-    let previewUnlocked = false;
+    let scenesBuilt = false;
+    let fbDb = null;
+    let fbMod = null;
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
 
     function buildScenes() {
+      if (scenesBuilt || !scenesRoot) return;
+      scenesBuilt = true;
       const savedChecks = JSON.parse(localStorage.getItem(CHECKLIST_KEY) || "{}");
       scenesRoot.innerHTML = SCENE_DATA.map((s, idx) => {
-        const isChecklistScene = idx === 10;
-        const isHubScene = idx === 14;
-        const isLetterScene = idx === 16;
-
         let extraHtml = "";
-        if (isChecklistScene) {
-          extraHtml = `
-            <div class="checklist">
-              ${CHECKLIST_ITEMS.map((item, i) => `
-                <label class="check-item">
-                  <input type="checkbox" data-check-idx="${i}" ${savedChecks[i] ? "checked" : ""} />
-                  <span>${item}</span>
-                </label>
-              `).join("")}
-            </div>
-          `;
+        if (idx === 10) {
+          extraHtml = `<div class="checklist">${CHECKLIST_ITEMS.map((item, i) => `
+            <label class="check-item">
+              <input type="checkbox" data-check-idx="${i}" ${savedChecks[i] ? "checked" : ""} />
+              <span>${item}</span>
+            </label>`).join("")}</div>`;
         }
-
-        if (isHubScene) {
-          extraHtml = `
-            <div class="hub-grid">
-              <div class="hub-box">
-                <h3>Đồng hồ 2027</h3>
-                <div id="elapsed-2027" style="font-size:1.35rem;font-weight:700;color:var(--accent-gold);font-variant-numeric:tabular-nums;">Chờ 00:00:00 01/01/2027</div>
-                <p style="font-size:0.85rem;margin-top:6px;">Tự chuyển sang đếm thời gian trôi qua sau giao thừa.</p>
-              </div>
-              <div class="hub-box">
-                <h3>Bảng Điều Ước & Đèn Lồng (Firebase)</h3>
-                <div class="status-pill" id="fb-status">Đang kết nối...</div>
-                <input id="wish-name" type="text" placeholder="Tên của bạn (tùy chọn)" maxlength="40" />
-                <textarea id="wish-text" rows="2" placeholder="Gửi một điều ước cho 2027..." maxlength="240"></textarea>
-                <button class="btn-primary" id="btn-send-wish" type="button">Thả đèn lồng</button>
-                <div class="wish-list" id="wish-list"></div>
-              </div>
+        if (idx === 14) {
+          extraHtml = `<div class="hub-grid">
+            <div class="hub-box">
+              <h3>Đồng hồ 2027</h3>
+              <div id="elapsed-2027" style="font-size:1.35rem;font-weight:700;color:var(--accent-gold);font-variant-numeric:tabular-nums;">Chờ 00:00:00 01/01/2027</div>
+              <p style="font-size:0.85rem;margin-top:6px;">Tự chuyển sang đếm thời gian trôi qua sau giao thừa.</p>
             </div>
-          `;
+            <div class="hub-box">
+              <h3>Bảng Điều Ước & Đèn Lồng (Firebase)</h3>
+              <div class="status-pill" id="fb-status">Đang kết nối...</div>
+              <input id="wish-name" type="text" placeholder="Tên của bạn (tùy chọn)" maxlength="40" />
+              <textarea id="wish-text" rows="2" placeholder="Gửi một điều ước cho 2027..." maxlength="240"></textarea>
+              <button class="btn-primary" id="btn-send-wish" type="button">Thả đèn lồng</button>
+              <div class="wish-list" id="wish-list"></div>
+            </div>
+          </div>`;
         }
-
-        if (isLetterScene) {
-          extraHtml = `
-            <div class="letter-paper">
-              <p>Chào 2027,</p>
-              <p>Cảm ơn vì đã đi cùng nhau qua từng phân cảnh. Mong rằng năm mới sẽ mang đến cho bạn sức khỏe dồi dào, những quyết định sáng suốt và thật nhiều niềm vui nhỏ bé.</p>
-              <canvas id="sig-canvas"></canvas>
-              <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;">
-                <button class="btn-ghost" id="btn-clear-sig" type="button">Xóa chữ ký</button>
-                <button class="btn-ghost" id="btn-lock-gate" type="button">Khóa lại cổng 23:55</button>
-              </div>
+        if (idx === 16) {
+          extraHtml = `<div class="letter-paper">
+            <p>Chào 2027,</p>
+            <p>Cảm ơn vì đã đi cùng nhau qua từng phân cảnh. Mong rằng năm mới sẽ mang đến cho bạn sức khỏe dồi dào, những quyết định sáng suốt và thật nhiều niềm vui nhỏ bé.</p>
+            <canvas id="sig-canvas"></canvas>
+            <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;">
+              <button class="btn-ghost" id="btn-clear-sig" type="button">Xóa chữ ký</button>
+              <button class="btn-ghost" id="btn-lock-gate" type="button">Khóa lại cổng 23:55</button>
             </div>
-          `;
+          </div>`;
         }
-
-        return `
-          <article class="scene ${idx === 0 ? "active" : ""}" data-scene="${idx}">
-            <div class="scene-tag">Phân cảnh ${idx + 1} / 17</div>
-            <h2>${s.title}</h2>
-            <p>${s.body}</p>
-            ${extraHtml}
-            <div class="scene-footer">
-              <button class="btn-ghost" data-nav="prev" ${idx === 0 ? "disabled" : ""}>Trước</button>
-              <button class="btn-primary" data-nav="next">${idx === 16 ? "Về đầu" : "Tiếp theo"}</button>
-            </div>
-          </article>
-        `;
+        return `<article class="scene ${idx === 0 ? "active" : ""}" data-scene="${idx}">
+          <div class="scene-tag">Phân cảnh ${idx + 1} / 17</div>
+          <h2>${s.title}</h2>
+          <p>${s.body}</p>
+          ${extraHtml}
+          <div class="scene-footer">
+            <button class="btn-ghost" data-nav="prev" ${idx === 0 ? "disabled" : ""}>Trước</button>
+            <button class="btn-primary" data-nav="next">${idx === 16 ? "Về đầu" : "Tiếp theo"}</button>
+          </div>
+        </article>`;
       }).join("");
 
       scenesRoot.querySelectorAll("[data-check-idx]").forEach((el) => {
@@ -500,104 +589,30 @@
 
       scenesRoot.querySelectorAll("[data-nav]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          if (btn.dataset.nav === "prev" && currentScene > 0) goScene(currentScene - 1);
-          if (btn.dataset.nav === "next") goScene((currentScene + 1) % 17);
+          if (btn.dataset.nav === "prev" && currentScene > 0) {
+            currentScene -= 1;
+          } else if (btn.dataset.nav === "next") {
+            currentScene = (currentScene + 1) % 17;
+          }
+          scenesRoot.querySelectorAll(".scene").forEach((el, i) => {
+            el.classList.toggle("active", i === currentScene);
+          });
         });
       });
 
-      setupWishesFirebase();
-      setupSignatureCanvas();
       const lockBtn = document.getElementById("btn-lock-gate");
       if (lockBtn) {
         lockBtn.addEventListener("click", () => {
-          previewUnlocked = false;
           document.getElementById("app-shell").style.display = "none";
           document.getElementById("gate-screen").style.display = "flex";
         });
       }
+
+      setupSignatureCanvas();
+      initFirebaseWishes();
     }
 
-    function goScene(idx) {
-      currentScene = idx;
-      scenesRoot.querySelectorAll(".scene").forEach((el, i) => {
-        el.classList.toggle("active", i === idx);
-      });
-    }
-
-    function setupWishesFirebase() {
-      const listEl = document.getElementById("wish-list");
-      const statusEl = document.getElementById("fb-status");
-      const nameEl = document.getElementById("wish-name");
-      const textEl = document.getElementById("wish-text");
-      const sendBtn = document.getElementById("btn-send-wish");
-      if (!listEl || !sendBtn) return;
-
-      const renderList = (items) => {
-        if (!items.length) {
-          listEl.innerHTML = `<div class="wish-item"><span>Chưa có đèn lồng nào. Hãy là người đầu tiên.</span></div>`;
-          return;
-        }
-        listEl.innerHTML = items.map((w) => `
-          <div class="wish-item">
-            <div>
-              <strong style="color:var(--accent-gold);">${escapeHtml(w.name || "Ẩn danh")}</strong>
-              <div style="font-size:0.9rem;">${escapeHtml(w.text || "")}</div>
-            </div>
-            <button class="btn-ghost" data-del-wish="${w.id}" style="padding:4px 9px;font-size:0.78rem;">Xóa</button>
-          </div>
-        `).join("");
-
-        listEl.querySelectorAll("[data-del-wish]").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            const id = btn.dataset.delWish;
-            if (String(id).startsWith("local_")) {
-              const arr = JSON.parse(localStorage.getItem(WISH_FALLBACK_KEY) || "[]").filter((x) => x.id !== id);
-              localStorage.setItem(WISH_FALLBACK_KEY, JSON.stringify(arr));
-              renderList(arr);
-            } else {
-              try { await remove(ref(db, `wishes/2027/${id}`)); } catch (_) {}
-            }
-          });
-        });
-      };
-
-      onValue(
-        wishesRef,
-        (snap) => {
-          const raw = snap.val() || {};
-          const items = Object.entries(raw)
-            .map(([id, val]) => ({ id, ...val }))
-            .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-          localStorage.setItem(WISH_FALLBACK_KEY, JSON.stringify(items));
-          if (statusEl) statusEl.textContent = "Firebase Realtime DB · Đã đồng bộ";
-          renderList(items);
-        },
-        (err) => {
-          const fallback = JSON.parse(localStorage.getItem(WISH_FALLBACK_KEY) || "[]");
-          if (statusEl) statusEl.textContent = `Fallback localStorage (${err.code})`;
-          renderList(fallback);
-        }
-      );
-
-      sendBtn.addEventListener("click", async () => {
-        const text = (textEl.value || "").trim();
-        if (!text) return;
-        const payload = {
-          name: (nameEl.value || "Ẩn danh").trim() || "Ẩn danh",
-          text,
-          createdAt: Date.now()
-        };
-        textEl.value = "";
-        try {
-          await push(wishesRef, payload);
-        } catch (_) {
-          const fallback = JSON.parse(localStorage.getItem(WISH_FALLBACK_KEY) || "[]");
-          fallback.unshift({ id: "local_" + Date.now(), ...payload });
-          localStorage.setItem(WISH_FALLBACK_KEY, JSON.stringify(fallback));
-          renderList(fallback);
-        }
-      });
-    }
+    window.__TET_BUILD_SCENES__ = buildScenes;
 
     function setupSignatureCanvas() {
       const canvas = document.getElementById("sig-canvas");
@@ -605,17 +620,14 @@
       if (!canvas) return;
       const ctx = canvas.getContext("2d");
       let drawing = false;
-
       const getPos = (e) => {
         const rect = canvas.getBoundingClientRect();
         const pt = e.touches ? e.touches[0] : e;
         return { x: pt.clientX - rect.left, y: pt.clientY - rect.top };
       };
-
       const start = (e) => { drawing = true; const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
       const move = (e) => { if (!drawing) return; const p = getPos(e); ctx.strokeStyle = "#e6c68a"; ctx.lineWidth = 2; ctx.lineTo(p.x, p.y); ctx.stroke(); };
       const end = () => { drawing = false; };
-
       canvas.addEventListener("mousedown", start);
       canvas.addEventListener("mousemove", move);
       window.addEventListener("mouseup", end);
@@ -625,97 +637,98 @@
       clearBtn?.addEventListener("click", () => ctx.clearRect(0, 0, canvas.width, canvas.height));
     }
 
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, (m) => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-      }[m]));
-    }
+    async function initFirebaseWishes() {
+      const listEl = document.getElementById("wish-list");
+      const statusEl = document.getElementById("fb-status");
+      const nameEl = document.getElementById("wish-name");
+      const textEl = document.getElementById("wish-text");
+      const sendBtn = document.getElementById("btn-send-wish");
+      if (!listEl || !sendBtn) return;
 
-    function updateClocks() {
-      const now = Date.now();
-      const vnFormatter = new Intl.DateTimeFormat("vi-VN", {
-        timeZone: "Asia/Ho_Chi_Minh",
-        hour: "2-digit", minute: "2-digit", second: "2-digit",
-        day: "2-digit", month: "2-digit", year: "numeric"
-      });
-      const liveClockEl = document.getElementById("gate-live-clock");
-      if (liveClockEl) liveClockEl.textContent = `${vnFormatter.format(now)} · GMT+7`;
-
-      const diff = Math.max(0, GATE_TARGET_MS - now);
-      const d = Math.floor(diff / 86400000);
-      const h = Math.floor((diff % 86400000) / 3600000);
-      const m = Math.floor((diff % 3600000) / 60000);
-      const s = Math.floor((diff % 60000) / 1000);
-      const pad = (n) => String(n).padStart(2, "0");
-
-      document.getElementById("cd-days").textContent = pad(d);
-      document.getElementById("cd-hours").textContent = pad(h);
-      document.getElementById("cd-mins").textContent = pad(m);
-      document.getElementById("cd-secs").textContent = pad(s);
-
-      const enterBtn = document.getElementById("btn-enter-gate");
-      const canOpen = now >= GATE_TARGET_MS || previewUnlocked;
-      if (enterBtn) {
-        enterBtn.disabled = !canOpen;
-        enterBtn.textContent = canOpen ? "Vào website" : "Chờ đến 23:55";
-      }
-
-      const elapsedEl = document.getElementById("elapsed-2027");
-      if (elapsedEl) {
-        if (now >= NEW_YEAR_2027_MS) {
-          const sec = Math.floor((now - NEW_YEAR_2027_MS) / 1000);
-          const eh = Math.floor(sec / 3600);
-          const em = Math.floor((sec % 3600) / 60);
-          const es = sec % 60;
-          elapsedEl.textContent = `+${pad(eh)}:${pad(em)}:${pad(es)}`;
-        } else {
-          elapsedEl.textContent = "Chờ 00:00:00 01/01/2027";
+      const renderList = (items) => {
+        if (!items.length) {
+          listEl.innerHTML = `<div class="wish-item"><span>Chưa có đèn lồng nào.</span></div>`;
+          return;
         }
+        listEl.innerHTML = items.map((w) => `
+          <div class="wish-item">
+            <div>
+              <strong style="color:var(--accent-gold);">${escapeHtml(w.name || "Ẩn danh")}</strong>
+              <div style="font-size:0.9rem;">${escapeHtml(w.text || "")}</div>
+            </div>
+            <button class="btn-ghost" data-del-wish="${w.id}" style="padding:4px 9px;font-size:0.78rem;">Xóa</button>
+          </div>`).join("");
+        listEl.querySelectorAll("[data-del-wish]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const id = btn.dataset.delWish;
+            if (String(id).startsWith("local_") || !fbDb || !fbMod) {
+              const arr = JSON.parse(localStorage.getItem(WISH_FALLBACK_KEY) || "[]").filter((x) => x.id !== id);
+              localStorage.setItem(WISH_FALLBACK_KEY, JSON.stringify(arr));
+              renderList(arr);
+            } else {
+              try { await fbMod.remove(fbMod.ref(fbDb, `wishes/2027/${id}`)); } catch (_) {}
+            }
+          });
+        });
+      };
+
+      renderList(JSON.parse(localStorage.getItem(WISH_FALLBACK_KEY) || "[]"));
+
+      try {
+        const [{ initializeApp }, dbMod] = await Promise.all([
+          import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
+          import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js")
+        ]);
+        const firebaseConfig = {
+          apiKey: "AIzaSyAxZKZpToNJlnfeOVT6-F3nSGTc_BtDe-Y",
+          authDomain: "thingkkk.firebaseapp.com",
+          databaseURL: "https://thingkkk-default-rtdb.asia-southeast1.firebasedatabase.app",
+          projectId: "thingkkk",
+          storageBucket: "thingkkk.firebasestorage.app",
+          messagingSenderId: "574685857301",
+          appId: "1:574685857301:web:b9929473321f55c9f4701c",
+          measurementId: "G-DZZNTW4DV8"
+        };
+        const app = initializeApp(firebaseConfig);
+        fbDb = dbMod.getDatabase(app);
+        fbMod = dbMod;
+        const wishesRef = dbMod.ref(fbDb, "wishes/2027");
+        dbMod.onValue(
+          wishesRef,
+          (snap) => {
+            const raw = snap.val() || {};
+            const items = Object.entries(raw)
+              .map(([id, val]) => ({ id, ...val }))
+              .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+            localStorage.setItem(WISH_FALLBACK_KEY, JSON.stringify(items));
+            if (statusEl) statusEl.textContent = "Firebase Realtime DB · Đã đồng bộ";
+            renderList(items);
+          },
+          (err) => {
+            if (statusEl) statusEl.textContent = `Fallback localStorage (${err.code})`;
+          }
+        );
+      } catch (_) {
+        if (statusEl) statusEl.textContent = "Fallback localStorage (offline/CDN)";
       }
+
+      sendBtn.addEventListener("click", async () => {
+        const text = (textEl.value || "").trim();
+        if (!text) return;
+        const payload = { name: (nameEl.value || "Ẩn danh").trim() || "Ẩn danh", text, createdAt: Date.now() };
+        textEl.value = "";
+        if (fbDb && fbMod) {
+          try {
+            await fbMod.push(fbMod.ref(fbDb, "wishes/2027"), payload);
+            return;
+          } catch (_) {}
+        }
+        const fallback = JSON.parse(localStorage.getItem(WISH_FALLBACK_KEY) || "[]");
+        fallback.unshift({ id: "local_" + Date.now(), ...payload });
+        localStorage.setItem(WISH_FALLBACK_KEY, JSON.stringify(fallback));
+        renderList(fallback);
+      });
     }
-
-    function unlockApp() {
-      document.getElementById("gate-screen").style.display = "none";
-      document.getElementById("app-shell").style.display = "block";
-    }
-
-    document.getElementById("btn-enter-gate").addEventListener("click", () => {
-      if (Date.now() >= GATE_TARGET_MS || previewUnlocked) unlockApp();
-    });
-
-    document.getElementById("btn-preview-gate").addEventListener("click", () => {
-      previewUnlocked = true;
-      unlockApp();
-    });
-
-    // Subtle starfield
-    const sky = document.getElementById("sky-canvas");
-    const sctx = sky.getContext("2d");
-    const stars = Array.from({ length: 90 }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-      r: Math.random() * 1.6 + 0.4,
-      a: Math.random()
-    }));
-    function drawSky() {
-      sky.width = window.innerWidth;
-      sky.height = window.innerHeight;
-      sctx.clearRect(0, 0, sky.width, sky.height);
-      for (const st of stars) {
-        st.a += 0.015;
-        const alpha = 0.25 + 0.55 * Math.abs(Math.sin(st.a));
-        sctx.fillStyle = `rgba(245, 242, 235, ${alpha})`;
-        sctx.beginPath();
-        sctx.arc(st.x * sky.width, st.y * sky.height, st.r, 0, Math.PI * 2);
-        sctx.fill();
-      }
-      requestAnimationFrame(drawSky);
-    }
-
-    buildScenes();
-    updateClocks();
-    setInterval(updateClocks, 1000);
-    drawSky();
   </script>
 </body>
 </html>
